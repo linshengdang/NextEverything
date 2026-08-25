@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="README.md">English</a> ·
-  <a href="https://github.com/linshengdang/NextEverything/releases/latest">下载</a> ·
+  <a href="https://github.com/linshengdang/NextEverything/releases">发布版本</a> ·
   <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
 
@@ -40,7 +40,9 @@ Finder 和 Spotlight 适合通用搜索，但在 Mac 上只按文件名查找时
 
 ## 安装
 
-1. 从 [最新版本](https://github.com/linshengdang/NextEverything/releases/latest) 下载 `NextEveryThing-1.0.6.dmg`。
+预构建 DMG 会在可用时发布到仓库的 [Releases 页面](https://github.com/linshengdang/NextEverything/releases)。如果暂时没有 DMG，请使用下方的源码构建说明。
+
+1. 从 Releases 下载 `NextEveryThing-<version>.dmg`。
 2. 打开 DMG，把 `NextEveryThing.app` 拖到 `Applications`。
 3. 启动应用，在设置中勾选需要建立索引的位置。
 
@@ -159,7 +161,7 @@ scripts/                      App、DMG 及分发验证脚本
 
 欢迎提交 Issue 和 Pull Request。用户可见行为、架构或性能策略变化，需要先使用项目的 discovery-first OpenSpec 工作流，再开始实现。环境配置、测试和提案方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-安全问题请通过 [GitHub 私密漏洞报告](https://github.com/linshengdang/NextEverything/security/advisories/new) 提交，不要创建公开 Issue。
+安全问题优先使用 [GitHub 私密漏洞报告](https://github.com/linshengdang/NextEverything/security/advisories/new)；如果入口尚未启用，请按 [SECURITY.md](SECURITY.md) 中的备用流程处理。
 
 ## 开源许可
 

@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="https://github.com/linshengdang/NextEverything/releases/latest">Download</a> ·
+  <a href="https://github.com/linshengdang/NextEverything/releases">Releases</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -40,7 +40,9 @@ Finder and Spotlight are excellent general-purpose tools, but a filename lookup 
 
 ## Install
 
-1. Download `NextEveryThing-1.0.6.dmg` from the [latest release](https://github.com/linshengdang/NextEverything/releases/latest).
+Prebuilt DMGs are distributed through the repository's [Releases page](https://github.com/linshengdang/NextEverything/releases) when available. If no DMG is listed yet, use the source-build instructions below.
+
+1. Download `NextEveryThing-<version>.dmg` from Releases.
 2. Open the DMG and drag `NextEveryThing.app` to `Applications`.
 3. Launch the app, open Settings, and select the locations to index.
 
@@ -159,7 +161,7 @@ scripts/                      App, DMG and distribution verification scripts
 
 Issues and pull requests are welcome. User-visible behavior, architecture, or performance-policy changes use the repository's discovery-first OpenSpec workflow before implementation. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, test, and proposal guidance.
 
-Please report security issues through [GitHub private vulnerability reporting](https://github.com/linshengdang/NextEverything/security/advisories/new), not a public issue.
+Please use [GitHub private vulnerability reporting](https://github.com/linshengdang/NextEverything/security/advisories/new) when it is available. See [SECURITY.md](SECURITY.md) for the fallback process.
 
 ## License
 

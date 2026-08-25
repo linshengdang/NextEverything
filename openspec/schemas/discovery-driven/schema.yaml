@@ -1,0 +1,63 @@
+name: discovery-driven
+version: 1
+description: Discovery-first workflow with technology selection and acceptance criteria
+
+artifacts:
+  - id: idea
+    generates: idea.md
+    description: Rough user idea and initial product intent
+    template: idea.md
+    requires: []
+
+  - id: discovery
+    generates: discovery.md
+    description: Requirement discovery, missing decisions, defaults, and scope boundaries
+    template: discovery.md
+    requires: [idea]
+
+  - id: requirement
+    generates: requirement.md
+    description: Clarified product requirements
+    template: requirement.md
+    requires: [discovery]
+
+  - id: technology-selection
+    generates: technology-selection.md
+    description: Technology stack and architecture decision record
+    template: technology-selection.md
+    requires: [requirement]
+
+  - id: spec
+    generates: spec.md
+    description: Behavior contract and user-visible requirements
+    template: spec.md
+    requires: [requirement]
+
+  - id: design
+    generates: design.md
+    description: Technical design based on spec and technology selection
+    template: design.md
+    requires: [technology-selection, spec]
+
+  - id: acceptance
+    generates: acceptance.md
+    description: Acceptance criteria and test cases
+    template: acceptance.md
+    requires: [spec]
+
+  - id: tasks
+    generates: tasks.md
+    description: Implementation checklist
+    template: tasks.md
+    requires: [design, acceptance]
+
+apply:
+  requires: [tasks]
+  tracks: tasks.md
+  instruction: |
+    Read idea, discovery, requirement, technology-selection, spec, design, acceptance, and tasks.
+    Implement pending tasks one by one.
+    Keep code changes minimal and aligned with the selected technology stack.
+    Run tests after implementation.
+    Fix failures.
+    Mark completed tasks in tasks.md.

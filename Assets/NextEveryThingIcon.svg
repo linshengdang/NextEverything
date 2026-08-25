@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="120" y1="92" x2="900" y2="930" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0A78D1"/>
+      <stop offset="0.48" stop-color="#2455D9"/>
+      <stop offset="1" stop-color="#6D45D9"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="498" y1="260" x2="410" y2="575" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#EFFFFF"/>
+      <stop offset="1" stop-color="#80F2FF"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="272" y1="230" x2="671" y2="680" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DDE9FF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="translate(308 254) rotate(46) scale(620)">
+      <stop offset="0" stop-color="#8FF7FF" stop-opacity="0.43"/>
+      <stop offset="0.58" stop-color="#5F7BFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#2F1A85" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="tile">
+      <rect x="64" y="64" width="896" height="896" rx="206"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect x="64" y="64" width="896" height="896" rx="206" fill="url(#background)"/>
+    <rect x="64" y="64" width="896" height="896" rx="206" fill="url(#glow)"/>
+
+    <path d="M90 758C280 681 416 804 583 733C745 665 831 493 960 456V960H64V773L90 758Z" fill="#151C73" opacity="0.22"/>
+    <path d="M117 298H255" stroke="#B9F9FF" stroke-width="25" stroke-linecap="round" opacity="0.34"/>
+    <path d="M102 371H222" stroke="#B9F9FF" stroke-width="19" stroke-linecap="round" opacity="0.24"/>
+    <path d="M121 437H207" stroke="#B9F9FF" stroke-width="14" stroke-linecap="round" opacity="0.18"/>
+
+    <circle cx="447" cy="427" r="224" fill="#092A75" opacity="0.24"/>
+    <circle cx="433" cy="410" r="220" fill="none" stroke="url(#ring)" stroke-width="62"/>
+    <path d="M590 567L765 742" stroke="#FFFFFF" stroke-width="76" stroke-linecap="round"/>
+    <path d="M590 567L765 742" stroke="#D8E7FF" stroke-width="34" stroke-linecap="round" opacity="0.55"/>
+
+    <path d="M467 237L326 452H422L375 602L556 367H454L467 237Z" fill="url(#bolt)"/>
+    <path d="M467 237L326 452H422L375 602L556 367H454L467 237Z" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linejoin="round" opacity="0.55"/>
+
+    <circle cx="739" cy="273" r="24" fill="#B9F9FF" opacity="0.9"/>
+    <circle cx="792" cy="331" r="13" fill="#FFFFFF" opacity="0.72"/>
+    <circle cx="714" cy="350" r="9" fill="#FFFFFF" opacity="0.48"/>
+  </g>
+
+  <rect x="67" y="67" width="890" height="890" rx="203" fill="none" stroke="#FFFFFF" stroke-width="6" opacity="0.2"/>
+</svg>

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftFindCore
 import SwiftUI
 
@@ -63,10 +64,74 @@ struct SearchResultsView: View {
                     .foregroundStyle(.orange)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+
+            selectionBar
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+    }
+
+    private var selectionBar: some View {
+        HStack(spacing: 10) {
+            TriStateCheckbox(
+                state: selectAllState,
+                isEnabled: model.displayedResults.contains { !$0.isDirectory },
+                accessibilityLabel: "全选当前可见文件"
+            ) {
+                if model.allDisplayedFilesChecked {
+                    model.clearCheckedResults()
+                } else {
+                    model.selectAllDisplayedFiles()
+                }
+            }
+            .frame(width: 16, height: 16)
+
+            Text("全选")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Text("已勾选 \(model.checkedFileCount) 个文件")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+
+            Button("清空勾选") {
+                model.clearCheckedResults()
+            }
+            .buttonStyle(.borderless)
+            .disabled(!model.hasCheckedDisplayedFiles)
+
+            Text("目录不可导出")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+
+            Spacer()
+
+            if model.isExporting {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("正在导出")
+                Text("正在导出…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button {
+                model.exportSelectedFiles()
+            } label: {
+                Label("导出勾选文件…", systemImage: "square.and.arrow.down")
+            }
+            .disabled(!model.canExportSelection)
+            .help("文件直接导出到所选目录；重名时自动添加数字后缀")
+        }
+        .padding(.top, 4)
+    }
+
+    private var selectAllState: NSControl.StateValue {
+        if model.allDisplayedFilesChecked {
+            return .on
+        }
+        return model.hasCheckedDisplayedFiles ? .mixed : .off
     }
 
     private var filteredEmptyState: some View {
@@ -88,6 +153,21 @@ struct SearchResultsView: View {
 
     private var resultsTable: some View {
         Table(model.displayedResults, selection: $model.selectedID) {
+            TableColumn("") { item in
+                Toggle(
+                    "导出 \(item.name)",
+                    isOn: Binding(
+                        get: { model.isChecked(item) },
+                        set: { model.setChecked(item, isChecked: $0) }
+                    )
+                )
+                .labelsHidden()
+                .toggleStyle(.checkbox)
+                .disabled(item.isDirectory)
+                .accessibilityLabel(item.isDirectory ? "目录不可导出" : "勾选导出 \(item.name)")
+            }
+            .width(min: 24, ideal: 28, max: 32)
+
             TableColumn("名称") { item in
                 HStack(spacing: 8) {
                     Image(systemName: item.isDirectory ? "folder.fill" : "doc.fill")
@@ -141,7 +221,7 @@ struct SearchResultsView: View {
     }
 
     private func selectedItem(in selection: Set<IndexedItem.ID>) -> IndexedItem? {
-        guard let id = selection.first else { return nil }
+        guard selection.count == 1, let id = selection.first else { return nil }
         return model.displayedResults.first { $0.id == id }
     }
 
@@ -158,5 +238,46 @@ struct SearchResultsView: View {
     private func dateText(_ date: Date?) -> String {
         guard let date else { return "—" }
         return date.formatted(date: .numeric, time: .shortened)
+    }
+}
+
+private struct TriStateCheckbox: NSViewRepresentable {
+    let state: NSControl.StateValue
+    let isEnabled: Bool
+    let accessibilityLabel: String
+    let action: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(action: action)
+    }
+
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(
+            checkboxWithTitle: "",
+            target: context.coordinator,
+            action: #selector(Coordinator.performAction)
+        )
+        button.allowsMixedState = true
+        button.setAccessibilityLabel(accessibilityLabel)
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        context.coordinator.action = action
+        button.state = state
+        button.isEnabled = isEnabled
+        button.setAccessibilityLabel(accessibilityLabel)
+    }
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+
+        init(action: @escaping () -> Void) {
+            self.action = action
+        }
+
+        @objc func performAction() {
+            action()
+        }
     }
 }

@@ -1,7 +1,7 @@
 # NextEveryThing 开发流程与核心功能手册
 
-> 当前基线：NextEveryThing 1.0.6（2026-08-25）
-> 适用范围：需求分析、OpenSpec 规划、索引与查询开发、性能调优、测试和绿色 DMG 发布。
+> 当前基线：NextEveryThing 1.0.8（2026-09-01）
+> 适用范围：需求分析、OpenSpec 规划、索引与查询开发、结果勾选与文件导出、性能调优、测试和绿色 DMG 发布。
 
 ## 1. 产品定位
 
@@ -13,6 +13,7 @@ NextEveryThing 是受 Windows Everything 启发的 macOS 原生文件名搜索�
 - 索引写入、实时文件变化和查询可以并行工作。
 - 支持字面量、通配符、AND 联合条件和真正正则表达式。
 - 查询结果可以继续在本地二次筛选，并保留有限的会话历史。
+- 搜索结果中的普通文件可以独立勾选，并安全扁平导出到同一目录且不覆盖已有项目。
 - 并发、SQLite 缓存、结果数和历史数都有硬上限。
 - 以原生 arm64、ad-hoc 签名的绿色 DMG 分发。
 
@@ -27,9 +28,9 @@ NextEveryThing 是受 Windows Everything 启发的 macOS 原生文件名搜索�
 
 | 层 | 技术与职责 |
 |---|---|
-| UI | SwiftUI，主查询、结果表、结果内筛选、历史侧栏、设置页、进度与 ETA |
-| 应用状态 | `AppModel`，协调查询 generation、索引任务、历史、筛选和 FSEvents |
-| 核心库 | `SwiftFindCore`，路径模型、查询解析、SQLite、扫描器、分区协调器 |
+| UI | SwiftUI，主查询、结果表、结果内筛选、文件复选框、三态全选、导出控件、历史侧栏、设置页、进度与 ETA |
+| 应用状态 | `AppModel`，协调查询 generation、索引任务、历史、筛选、独立行聚焦/勾选、导出和 FSEvents |
+| 核心库 | `SwiftFindCore`，路径模型、查询解析、SQLite、扫描器、分区协调器和纯 Foundation `FileExporter` |
 | 数据库 | SQLite WAL、FTS5 trigram、一个 writer、最多三个 read-only reader |
 | 文件变化 | macOS FSEvents，合并事件后做增量校准或安排完整扫描 |
 | 构建 | SwiftPM、shell 打包脚本、ad-hoc codesign、UDZO DMG |
@@ -58,6 +59,14 @@ NextEveryThing 是受 Windows Everything 启发的 macOS 原生文件名搜索�
   -> IndexedItemMatcher 预编译 glob/regex
   -> 只遍历当前 live/历史页的最多 500 条
   -> 不访问 SQLite、不创建持久快照
+
+导出勾选文件
+  -> AppModel 按当前显示顺序快照 checked IDs
+  -> 选择一个目标目录
+  -> FileExporter 校验源路径、类型和符号链接边界
+  -> 在目标卷临时复制一次
+  -> 按原名、 (1)、 (2) 顺序原子排他发布
+  -> 汇总成功、重名改名、目录跳过和失败数量
 ```
 
 ## 3. 核心功能
@@ -186,7 +195,21 @@ regex:^基础架构.*\.pdf$
 - 选择历史页不改变主查询、不执行 SQL。
 - 当前结果 500 条加历史 4,000 条，最多保留 4,500 个 `IndexedItem` 值。
 
-### 3.9 自动运行与文件操作
+### 3.9 结果勾选与文件导出
+
+- `selectedID` 只表示单个表格聚焦行；打开、Finder 显示和复制路径仍只作用于该行。
+- `checkedIDs` 独立保存待导出的当前可见普通文件；目录复选框禁用。
+- 三态全选只针对当前筛选后的可见普通文件，并且是点击时的快照；后续渐进结果不自动勾选。
+- 主查询或历史上下文变化时清空聚焦和勾选；筛选与结果更新会移除不再可见的 ID。
+- 所有文件直接导出到目标目录，只保留最后一级名称，不创建源目录树。
+- 重名按原名、` (1)`、` (2)` 递增；普通名称在最后一个扩展名前插入后缀，例如 `archive.tar.gz -> archive.tar (1).gz`。
+- 点文件按无扩展名处理，例如 `.env -> .env (1)`。
+- 已有文件、目录和符号链接都视为名称占用，不覆盖、不删除，并继续尝试下一个后缀。
+- 最终发布使用 `RENAME_EXCL`；单项失败不终止批量导出。
+- 源符号链接、符号链接源父目录、越出声明索引根的路径和不支持的文件类型均被拒绝。
+- 缺失源文件进入失败报告，并沿用现有索引校准流程。
+
+### 3.10 自动运行与文件操作
 
 - 使用 `SMAppService.mainApp` 管理登录时自动启动。
 - 支持打开文件、在 Finder 中显示、复制完整路径。
@@ -197,9 +220,9 @@ regex:^基础架构.*\.pdf$
 
 | 文件 | 职责 |
 |---|---|
-| `Sources/NextEveryThing/AppModel.swift` | 主状态机、搜索/扫描任务、筛选、历史、FSEvents、文件操作 |
+| `Sources/NextEveryThing/AppModel.swift` | 主状态机、搜索/扫描任务、筛选、历史、FSEvents、独立聚焦/勾选、导出协调与完成报告 |
 | `Sources/NextEveryThing/ContentView.swift` | 主窗口、搜索头、历史页、状态栏 |
-| `Sources/NextEveryThing/SearchResultsView.swift` | 二次筛选栏、结果 Table、上下文操作 |
+| `Sources/NextEveryThing/SearchResultsView.swift` | 二次筛选栏、结果 Table、文件复选框、三态全选、勾选数量、导出控件与上下文操作 |
 | `Sources/NextEveryThing/SearchHistorySidebar.swift` | 临时查询导航和管理 |
 | `Sources/NextEveryThing/SettingsView.swift` | 索引根与登录项设置 |
 | `Sources/SwiftFindCore/SQLiteIndexStore.swift` | schema、写入、replacement、队列、分页搜索、取消 |
@@ -211,6 +234,8 @@ regex:^基础架构.*\.pdf$
 | `Sources/SwiftFindCore/PartitionSearchEngine.swift` | 三路分区分页、渐进更新、进度与 ETA |
 | `Sources/SwiftFindCore/SearchHistory.swift` | 有界会话历史模型 |
 | `Sources/SwiftFindCore/RootPreferences.swift` | 根集合最小化和偏好保存 |
+| `Sources/SwiftFindCore/FileExporter.swift` | 扁平导出、源安全校验、目标名称分配和原子排他发布 |
+| `Tests/SwiftFindCoreTests/FileExporterTests.swift` | 扁平路径、冲突后缀、不覆盖、链接边界和并发导出回归 |
 | `Config/VERSION` | 唯一发布版本源 |
 | `scripts/build-app.sh` | release app、Info.plist、图标和 codesign |
 | `scripts/build-dmg.sh` | 绿色 DMG 打包 |
@@ -277,7 +302,7 @@ openspec instructions apply --change <change> --json
 1. 先实现 SwiftFindCore 的纯模型、SQL或协调器。
 2. 为核心边界和回归点增加确定性测试。
 3. 编译核心层，修复错误后再接 AppModel。
-4. 接入 SwiftUI，确保文件操作使用最终可见结果。
+4. 接入 SwiftUI，确保单项文件操作使用当前聚焦行，批量导出只使用独立勾选状态。
 5. 跑所有非可选测试和与变化相关的性能诊断。
 6. 构建 debug/release。
 7. 对照 Acceptance 逐条评审并记录结果。
@@ -294,7 +319,7 @@ swift build
 swift build -c release
 ```
 
-当前仅安装 Command Line Tools 的机器可能出现 `no such module 'XCTest'`。这属于本机工具链问题，不代表应用代码失败；可以使用项目开发期间的临时 XCTest stub runner 做等价核心回归，但发布记录必须说明该事实。
+当前仅安装 Command Line Tools 的机器可能出现 `no such module 'XCTest'`。这属于本机工具链问题，不代表应用代码失败；可以使用独立 Swift smoke runner 做等价核心回归，但发布记录必须说明该事实。
 
 可选百万条基准通过环境变量显式启用，避免普通测试每次耗时：
 
@@ -302,7 +327,13 @@ swift build -c release
 NEXTEVERYTHING_RUN_MILLION_BENCHMARK=1 <million-benchmark-runner>
 ```
 
-1.0.6 当前基线：
+1.0.8 功能验证基线：
+
+- 扁平输出、顺序后缀、已有内容保留、点文件命名、缺失源继续处理、链接拒绝和并发排他发布通过 focused smoke 验证，连续 20 次运行通过。
+- Debug 和 release 构建通过。
+- 完整 XCTest 仍需要提供 XCTest 模块的完整 Xcode 工具链。
+
+1.0.6 性能测量基线：
 
 - 74 项非可选核心回归通过，普通 runner 跳过两个明确 opt-in 基准。
 - 10 万条首屏约 0.1–0.2 ms 量级。
@@ -320,7 +351,7 @@ NEXTEVERYTHING_RUN_MILLION_BENCHMARK=1 <million-benchmark-runner>
 Config/VERSION
 ```
 
-每次用户可见版本变化都递增末位，例如 `1.0.5 -> 1.0.6`。构建脚本负责同步 bundle short/build version 和 DMG 文件名，不要在多处手工维护版本。
+每次用户可见版本变化都递增末位，例如 `1.0.7 -> 1.0.8`。构建脚本负责同步 bundle short/build version 和 DMG 文件名，不要在多处手工维护版本。
 
 发布命令：
 
@@ -340,6 +371,7 @@ shasum -a 256 dist/NextEveryThing-<version>.dmg
 - 可执行文件为 arm64 Mach-O。
 - app 通过 `codesign --verify --deep --strict`。
 - DMG 只读挂载后包含 `NextEveryThing.app` 和指向 `/Applications` 的链接。
+- 手工检查单行聚焦、独立导出勾选、三态全选、扁平输出、顺序后缀和不覆盖已有项目。
 - 记录最终字节数和 SHA-256；任何重打包都会改变哈希，必须重新记录。
 - 未经公证的 ad-hoc 包只适合本机或受信团队测试。
 

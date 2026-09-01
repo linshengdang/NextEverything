@@ -20,11 +20,13 @@ final class AppModel: ObservableObject {
     }
     @Published private(set) var results: [IndexedItem] = []
     @Published var selectedID: IndexedItem.ID?
+    @Published private(set) var checkedIDs: Set<IndexedItem.ID> = []
     @Published private(set) var roots: [String]
     @Published private(set) var indexedCount = 0
     @Published private(set) var statusText = "正在准备索引…"
     @Published private(set) var isBusy = false
     @Published private(set) var isSearching = false
+    @Published private(set) var isExporting = false
     @Published private(set) var searchProgress: PartitionSearchProgress?
     @Published private(set) var searchHistory: [SearchHistoryEntry] = []
     @Published var selectedHistoryID: SearchHistoryEntry.ID?
@@ -344,6 +346,48 @@ final class AppModel: ObservableObject {
         statusText = "已复制完整路径"
     }
 
+    func exportSelectedFiles() {
+        guard !isExporting else { return }
+        let checkedSnapshot = checkedItems
+        guard !checkedSnapshot.isEmpty else {
+            warningMessage = "请至少勾选一个文件后再导出"
+            return
+        }
+        let items = checkedSnapshot
+
+        let panel = NSOpenPanel()
+        panel.title = "选择导出目录"
+        panel.prompt = "导出到此处"
+        panel.message = "文件将直接导出到所选目录；重名时自动添加数字后缀，不会覆盖已有项目。"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+
+        isExporting = true
+        statusText = "正在导出 \(items.count.formatted()) 个文件…"
+        Task { [weak self] in
+            do {
+                let report = try await FileExporter.export(items: items, to: destination)
+                guard let self else { return }
+                self.isExporting = false
+                let unavailablePaths = Set(
+                    report.failures.lazy
+                        .filter { $0.kind == .sourceUnavailable }
+                        .map(\.sourcePath)
+                )
+                self.reconcileMissingExportPaths(unavailablePaths)
+                self.presentExportReport(report)
+            } catch {
+                guard let self else { return }
+                self.isExporting = false
+                self.warningMessage = error.localizedDescription
+                self.statusText = "导出失败"
+            }
+        }
+    }
+
     func showSettings() {
         if !NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) {
             NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
@@ -367,6 +411,57 @@ final class AppModel: ObservableObject {
         return resultMatcher.filter(baseDisplayedResults)
     }
 
+    var checkedItems: [IndexedItem] {
+        displayedResults.filter { checkedIDs.contains($0.id) }
+    }
+
+    var checkedFileCount: Int {
+        checkedIDs.count
+    }
+
+    var allDisplayedFilesChecked: Bool {
+        let fileIDs = displayedFileIDs
+        return !fileIDs.isEmpty && fileIDs.isSubset(of: checkedIDs)
+    }
+
+    var hasCheckedDisplayedFiles: Bool {
+        !checkedIDs.isEmpty
+    }
+
+    var canExportSelection: Bool {
+        checkedFileCount > 0 && !isExporting
+    }
+
+    func isChecked(_ item: IndexedItem) -> Bool {
+        checkedIDs.contains(item.id)
+    }
+
+    func setChecked(_ item: IndexedItem, isChecked: Bool) {
+        guard !item.isDirectory else { return }
+        if isChecked {
+            checkedIDs.insert(item.id)
+        } else {
+            checkedIDs.remove(item.id)
+        }
+    }
+
+    func selectAllDisplayedFiles() {
+        checkedIDs = displayedFileIDs
+    }
+
+    func clearCheckedResults() {
+        checkedIDs.removeAll()
+    }
+
+    private var displayedFileIDs: Set<IndexedItem.ID> {
+        Set(displayedResults.lazy.filter { !$0.isDirectory }.map(\.id))
+    }
+
+    private func clearResultSelection() {
+        selectedID = nil
+        checkedIDs.removeAll()
+    }
+
     var hasActiveResultFilter: Bool {
         !SearchQuery(resultFilterText).isEmpty || resultFilterError != nil
     }
@@ -382,7 +477,7 @@ final class AppModel: ObservableObject {
     func selectHistory(_ id: SearchHistoryEntry.ID?) {
         clearResultFilter()
         selectedHistoryID = id
-        selectedID = nil
+        clearResultSelection()
     }
 
     func removeHistory(_ id: SearchHistoryEntry.ID) {
@@ -391,7 +486,7 @@ final class AppModel: ObservableObject {
         if selectedHistoryID == id {
             clearResultFilter()
             selectedHistoryID = nil
-            selectedID = nil
+            clearResultSelection()
         }
     }
 
@@ -400,7 +495,7 @@ final class AppModel: ObservableObject {
         searchHistoryBuffer.removeAll()
         searchHistory = []
         selectedHistoryID = nil
-        selectedID = nil
+        clearResultSelection()
     }
 
     private var selectedItem: IndexedItem? {
@@ -418,12 +513,62 @@ final class AppModel: ObservableObject {
     }
 
     private func updateResultFilter() {
-        selectedID = nil
         let query = SearchQuery(resultFilterText)
         resultFilterError = query.validationError.map { "正则表达式无效：\($0)" }
         resultMatcher = query.isEmpty && query.validationError == nil
             ? nil
             : IndexedItemMatcher(query)
+        reconcileSelection()
+    }
+
+    private func reconcileSelection() {
+        guard selectedID != nil || !checkedIDs.isEmpty else { return }
+        let visibleResults = displayedResults
+        let visibleIDs = Set(visibleResults.map(\.id))
+        if let selectedID, !visibleIDs.contains(selectedID) {
+            self.selectedID = nil
+        }
+
+        let visibleFileIDs = Set(visibleResults.lazy.filter { !$0.isDirectory }.map(\.id))
+        let reconciled = checkedIDs.intersection(visibleFileIDs)
+        if reconciled != checkedIDs {
+            checkedIDs = reconciled
+        }
+    }
+
+    private func reconcileMissingExportPaths(_ paths: Set<String>) {
+        guard !paths.isEmpty else { return }
+        Task {
+            for path in paths {
+                try? await store?.removePathAndDescendants(path)
+            }
+            await refreshCount()
+            refreshCurrentSearch()
+        }
+    }
+
+    private func presentExportReport(_ report: FileExportReport) {
+        var summaryParts = ["成功 \(report.copiedCount.formatted())"]
+        if report.collisionRenamedCount > 0 {
+            summaryParts.append("重名改名 \(report.collisionRenamedCount.formatted())")
+        }
+        if report.skippedDirectoryCount > 0 {
+            summaryParts.append("目录跳过 \(report.skippedDirectoryCount.formatted())")
+        }
+        if report.failedCount > 0 {
+            summaryParts.append("失败 \(report.failedCount.formatted())")
+        }
+
+        let summary = "导出完成：" + summaryParts.joined(separator: "，")
+        statusText = summary
+        if let failure = report.failures.first {
+            let name = URL(fileURLWithPath: failure.sourcePath).lastPathComponent
+            warningMessage = "\(summary)。\(name)：\(failure.reason)"
+        } else if report.skippedDirectoryCount > 0 {
+            warningMessage = summary
+        } else {
+            warningMessage = nil
+        }
     }
 
     @discardableResult
@@ -563,7 +708,7 @@ final class AppModel: ObservableObject {
         let generation = searchGeneration
         let query = SearchQuery(queryText)
         selectedHistoryID = nil
-        selectedID = nil
+        clearResultSelection()
         results = []
         searchProgress = nil
         queryError = query.validationError.map { "正则表达式无效：\($0)" }
@@ -628,6 +773,7 @@ final class AppModel: ObservableObject {
                 guard self.searchGeneration == generation,
                       SearchQuery(self.queryText) == query else { return }
                 self.results = outcome.results
+                self.reconcileSelection()
                 self.searchProgress = outcome.progress
                 self.finishActiveSearch(
                     results: outcome.results,
@@ -666,6 +812,7 @@ final class AppModel: ObservableObject {
         guard searchGeneration == generation,
               SearchQuery(queryText) == query else { return }
         results = update.results
+        reconcileSelection()
         searchProgress = update.progress
         isBusy = !update.progress.isFinished
         statusText = update.progress.isFinished
@@ -718,6 +865,7 @@ final class AppModel: ObservableObject {
             state: state
         )
         searchHistory = searchHistoryBuffer.entries
+        reconcileSelection()
         self.activeSearchText = nil
         activeSearchStartedAt = nil
     }

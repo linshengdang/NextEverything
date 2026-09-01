@@ -35,6 +35,7 @@ Finder and Spotlight are excellent general-purpose tools, but a filename lookup 
 - Up to three bounded read-only query workers with progressive results
 - Search progress, elapsed time, and estimated time remaining
 - In-result filtering and eight temporary query-history pages
+- Independent file checkboxes, tri-state select-all, and flat no-overwrite export
 - Bounded caches and result counts to keep memory use predictable
 - Portable DMG: no daemon or privileged background service
 
@@ -71,6 +72,14 @@ regex:^architecture.*\.pdf$
 ```
 
 Invalid regular expressions are reported before a search starts. The result-filter field supports the same syntax and filters the currently displayed page without another database query. Press <kbd>⌘</kbd><kbd>F</kbd> to focus it.
+
+## Export checked files
+
+Each regular-file result has an export checkbox. Row focus is independent: Open, Reveal in Finder, and Copy Path act only on the focused row, while export uses the checked files. Directory rows cannot be checked.
+
+Select-all reflects the unchecked, mixed, or checked state of the regular files currently visible after result filtering. It selects only the current snapshot; files arriving later during a progressive search remain unchecked. Changing the main query or history page clears focus and checks, and filtering removes checks that are no longer visible.
+
+**Export checked files…** copies every checked file directly into one selected directory without recreating its source folders. Existing files, directories, and symbolic links are never overwritten or removed. Name collisions use ascending suffixes such as `report.pdf`, `report (1).pdf`, and `report (2).pdf`. Export continues after individual failures and reports the final counts.
 
 ## Index locations
 
